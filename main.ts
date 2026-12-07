@@ -4,8 +4,10 @@
 //
 // Method (Kociemba two-phase, implemented from scratch):
 //   Phase 1 coordinates: corner twist (3^7), edge flip (2^11), UD-slice
-//   combination (C(12,4)); pruning tables twist x slice and flip x slice,
-//   built by BFS at startup.
+//   combination (C(12,4)); pruning tables twist x slice, flip x slice and
+//   twist x flip, built by BFS at startup. The twist x flip table prunes
+//   the phase-1 enumeration hard enough that a smaller node budget beats
+//   the earlier two-table search.
 //   Phase 2 coordinates: corner permutation (8!), UD-edge permutation (8!),
 //   slice-edge permutation (4!); pruning tables corner x slice-perm and
 //   edge x slice-perm.
@@ -22,7 +24,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const FACES = 'URFDLB';
-const NODE_BUDGET_PER_CUBE = 60000000;
+const NODE_BUDGET_PER_CUBE = 44000000;
 const D1_BEST_OFFSET = 7; // phase-1 depth cap = best - offset (99 = no cap beyond 13)
 const PASSA_CHUNK = 2200000;
 const SLICE_CHUNK = 16000000;
@@ -278,6 +280,7 @@ function bfsPrune(aSize, bSize, aMove, bMove, nMoves, start) {
 }
 const pruneTwistSlice = bfsPrune(2187, 495, twistMove, sliceMove, 18, SLICE_SOLVED);
 const pruneFlipSlice = bfsPrune(2048, 495, flipMove, sliceMove, 18, SLICE_SOLVED);
+const pruneTwistFlip = bfsPrune(2187, 2048, twistMove, flipMove, 18, 0);
 const pruneCornerSlice = bfsPrune(40320, 24, cornerMove, slicePermMove, 10, 0);
 const pruneEdgeSlice = bfsPrune(40320, 24, udEdgeMove, slicePermMove, 10, 0);
 
@@ -469,7 +472,8 @@ function dfs1(rem, twist, flip, slice, prevFace, depth) {
   }
   const h1 = pruneTwistSlice[twist * 495 + slice];
   const h2 = pruneFlipSlice[flip * 495 + slice];
-  const h = h1 > h2 ? h1 : h2;
+  const h3 = pruneTwistFlip[twist * 2048 + flip];
+  const h = Math.max(h1, h2, h3);
   if (h > rem || h === 0) return;
   const list = ALLOWED1[curView.order][prevFace + 1];
   for (let i = 0; i < list.length; i++) {
